@@ -1,0 +1,17 @@
+{
+  "name": "XOS AMOLED Calculator",
+  "short_name": "XOS",
+  "description": "Pure AMOLED Black Calculator Utility",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/564/564429.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
