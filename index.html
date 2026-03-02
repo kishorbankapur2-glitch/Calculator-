@@ -1,1 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>XOS · AMOLED</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&display=swap" rel="stylesheet">
 
+    <style>
+        :root {
+            --bg: #000000;
+            --accent-red: #ff4433;
+            --text-main: #ffffff;
+        }
+
+        * { -webkit-tap-highlight-color: transparent; outline: none; }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            font-family: 'Space Grotesk', -apple-system, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .scanlines::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.4) 50%);
+            background-size: 100% 4px;
+            z-index: 50;
+            pointer-events: none;
+            opacity: 0.15;
+        }
+
+        .dot-matrix { text-shadow: 0 0 20px rgba(255, 255, 255, 0.2); }
+
+        .calc-btn {
+            transition: transform 0.08s cubic-bezier(0.2, 0.9, 0.3, 1.5), background-color 0.1s ease;
+            background-color: #0c0c0c;
+            border: 1.5px solid #1a1a1a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-press {
+            transform: scale(0.9);
+            background-color: #222 !important;
+        }
+
+        #install-btn {
+            background: #ffffff;
+            color: #000000;
+            font-weight: 700;
+            display: block;
+        }
+
+        .scientific-panel {
+            transition: max-height 0.4s ease, opacity 0.3s ease;
+            max-height: 0; opacity: 0; overflow: hidden;
+        }
+        .scientific-panel.open { max-height: 100px; opacity: 1; padding: 0.5rem 0 1.5rem 0; }
+
+        .cursor-blink { animation: blink 1.1s step-end infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        .home-indicator { width: 120px; height: 4px; background: #222; border-radius: 10px; margin: 8px auto; }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between relative select-none">
+
+    <div class="scanlines"></div>
+
+    <div class="w-full flex justify-between items-center px-8 py-6 text-[10px] font-medium tracking-[0.3em] text-gray-500 z-10">
+        <span id="clock" class="tabular-nums">00:00</span>
+        <span class="text-white/80">XOS · INT</span>
+        <button id="install-btn" class="px-3 py-1 rounded-full text-[9px] tracking-widest uppercase active:scale-90 transition-transform">ADD TO HOME</button>
+    </div>
+
+    <main class="flex-1 w-full max-w-md flex flex-col z-10 px-6">
+        <div class="flex-1 flex flex-col justify-end items-end pb-10">
+            <div id="history" class="text-gray-600 text-sm mb-2 font-light tracking-wide h-6 opacity-60"></div>
+            <div class="flex items-baseline">
+                <span id="display" class="text-7xl font-light text-white dot-matrix break-all text-right">0</span>
+                <span class="cursor-blink text-6xl font-light text-red-500 ml-1">|</span>
+            </div>
+        </div>
+
+        <div id="sci-panel" class="scientific-panel w-full">
+            <div class="grid grid-cols-4 gap-4">
+                <button class="sci-btn text-[10px] text-gray-400 py-3 rounded-2xl border border-zinc-800 bg-black" data-val="Math.sin(">SIN</button>
+                <button class="sci-btn text-[10px] text-gray-400 py-3 rounded-2xl border border-zinc-800 bg-black" data-val="Math.cos(">COS</button>
+                <button class="sci-btn text-[10px] text-gray-400 py-3 rounded-2xl border border-zinc-800 bg-black" data-val="Math.sqrt(">SQRT</button>
+                <button class="sci-btn text-[10px] text-gray-400 py-3 rounded-2xl border border-zinc-800 bg-black" data-val="Math.PI">PI</button>
+            </div>
+        </div>
+
+        <div class="w-full pb-8">
+            <div class="flex justify-center mb-6">
+                <button id="toggle-sci" class="text-[9px] text-zinc-500 border border-zinc-800 px-6 py-2 rounded-full bg-black tracking-[0.2em]">⚡ ADVANCED</button>
+            </div>
+
+            <div class="grid grid-cols-4 gap-4 place-items-center">
+                <button class="calc-btn h-16 w-16 rounded-full text-red-500 text-xl font-medium" data-action="clear">AC</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-blue-400 text-xl" data-action="bracket">( )</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-blue-400 text-xl" data-val="%">%</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-blue-400 text-3xl" data-val="/">÷</button>
+
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="7">7</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="8">8</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="9">9</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-blue-400 text-3xl" data-val="*">×</button>
+
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="4">4</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="5">5</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="6">6</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-blue-400 text-3xl" data-val="-">−</button>
+
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="1">1</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="2">2</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="3">3</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-blue-400 text-3xl" data-val="+">+</button>
+
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val="0">0</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-white text-2xl" data-val=".">.</button>
+                <button class="calc-btn h-16 w-16 rounded-full text-blue-400" data-action="backspace">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.41-6.41A2 2 0 0110.83 5H21a2 2 0 012 2v10a2 2 0 01-2 2H10.83a2 2 0 01-1.42-.59L3 12z" /></svg>
+                </button>
+                <button class="calc-btn h-16 w-16 rounded-full bg-red-600 border-none text-white text-3xl" data-action="calculate">=</button>
+            </div>
+        </div>
+    </main>
+
+    <div class="home-indicator"></div>
+
+    <script>
+        // --- CLOCK LOGIC ---
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').textContent = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+        }
+        updateClock(); 
+        setInterval(updateClock, 1000);
+
+        // --- INSTALL LOGIC ---
+        let deferredPrompt;
+        const installBtn = document.getElementById('install-btn');
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault(); 
+            deferredPrompt = e;  
+        });
+
+        installBtn.addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt(); 
+                const { outcome } = await deferredPrompt.userChoice; 
+                if (outcome === 'accepted') {
+                    installBtn.style.opacity = '0.5';
+                    installBtn.innerText = 'INSTALLED';
+                }
+                deferredPrompt = null;
+            } else {
+                alert("To Install: Tap 'Share' or the menu in your browser and select 'Add to Home Screen'.");
+            }
+        });
+
+        // --- CALCULATOR LOGIC (EXACTLY from your first code + fixed touch/click) ---
+        const display = document.getElementById('display');
+        const history = document.getElementById('history');
+        const sciPanel = document.getElementById('sci-panel');
+        let expr = ""; 
+        let isFinal = false;
+        let lastPressTime = 0;
+
+        document.getElementById('toggle-sci').onclick = () => sciPanel.classList.toggle('open');
+
+        function pressFeedback(btn) {
+            btn.classList.add('btn-press');
+            if (navigator.vibrate) navigator.vibrate(10);
+            setTimeout(() => btn.classList.remove('btn-press'), 180);
+        }
+
+        function handleInput(v) {
+            if (isFinal) { 
+                expr = v === '.' ? '0.' : v; 
+                isFinal = false; 
+            } else {
+                expr += v;
+            }
+            render();
+        }
+
+        function handleAction(act) {
+            if (act === 'clear') { 
+                expr = ""; 
+                history.innerText = ""; 
+                isFinal = false; 
+            }
+            else if (act === 'backspace') { 
+                expr = isFinal ? "" : expr.slice(0, -1); 
+                isFinal = false; 
+            }
+            else if (act === 'bracket') {
+                const open = (expr.match(/\(/g) || []).length;
+                const close = (expr.match(/\)/g) || []).length;
+                const last = expr.slice(-1);
+                if (open > close && /[0-9.)]/.test(last)) {
+                    expr += ")";
+                } else { 
+                    if (/[0-9)]/.test(last) && expr !== "") expr += "*"; 
+                    expr += "("; 
+                }
+            }
+            else if (act === 'calculate') solve();
+            
+            render();
+        }
+
+        function render() {
+            let p = expr.replace(/\*/g, '×').replace(/\//g, '÷').replace(/Math\./g, '');
+            display.innerText = p || "0";
+            
+            if (p.length > 12) {
+                display.style.fontSize = "2rem";
+            } else if (p.length > 8) {
+                display.style.fontSize = "3rem";
+            } else {
+                display.style.fontSize = "4.5rem";
+            }
+        }
+
+        function solve() {
+            try {
+                let clean = expr.replace(/×/g, '*').replace(/÷/g, '/');
+                
+                const o = (clean.match(/\(/g) || []).length;
+                const c = (clean.match(/\)/g) || []).length;
+                for(let i = 0; i < o - c; i++) clean += ")";
+                
+                let res = eval(clean);
+                history.innerText = (expr.replace(/\*/g, '×').replace(/\//g, '÷') || "0") + " =";
+                
+                expr = Number.isInteger(res) ? res.toString() : res.toFixed(6).replace(/\.?0+$/, '');
+                isFinal = true;
+            } catch { 
+                display.innerText = "Error"; 
+                expr = ""; 
+                isFinal = true; 
+            }
+            render();
+        }
+
+        // FIXED BUTTON HANDLING (touchstart + click both work, no double execution)
+        document.querySelectorAll('.calc-btn, .sci-btn').forEach(btn => {
+            // Touch (mobile) - immediate response
+            btn.addEventListener('touchstart', e => {
+                e.preventDefault();
+                const now = Date.now();
+                if (now - lastPressTime < 100) return;
+                lastPressTime = now;
+                
+                pressFeedback(btn);
+                
+                const val = btn.dataset.val; 
+                const action = btn.dataset.action;
+                
+                if (val !== undefined) handleInput(val);
+                if (action !== undefined) handleAction(action);
+            }, { passive: false });
+
+            // Click (desktop + safety fallback)
+            btn.addEventListener('click', () => {
+                const now = Date.now();
+                if (now - lastPressTime < 300) return; // prevent double-fire after touch
+                
+                pressFeedback(btn);
+                
+                const val = btn.dataset.val; 
+                const action = btn.dataset.action;
+                
+                if (val !== undefined) handleInput(val);
+                if (action !== undefined) handleAction(action);
+            });
+        });
+
+        // --- SERVICE WORKER ---
+        if ('serviceWorker' in navigator) { 
+            navigator.serviceWorker.register('sw.js').catch(err => console.log('SW registration failed:', err)); 
+        }
+    </script>
+</body>
+</html>
