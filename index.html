@@ -955,6 +955,64 @@ pointer-events: none;
 @keyframes slideOutRight { from { transform:translateX(0) scale(1.04);opacity:1; } to { transform:translateX(80px)  scale(0.88);opacity:0; } }
 @keyframes slideInRight  { from { transform:translateX(80px)  scale(0.88);opacity:0; } to { transform:translateX(0) scale(1.04);opacity:1; } }
 @keyframes slideInLeft   { from { transform:translateX(-80px) scale(0.88);opacity:0; } to { transform:translateX(0) scale(1.04);opacity:1; } }
+
+/* ─── ANTIQUE PLAYER STYLES ─── */
+body.antique-mode .fs-album-wrap {
+    border-radius: 50% !important;
+    background: #0a0a0a !important;
+    box-shadow: 
+        0 0 0 2px #1a1a1a,
+        0 0 0 4px #000,
+        0 25px 60px rgba(0,0,0,0.9),
+        inset 0 0 30px rgba(0,0,0,0.95);
+    transform: none !important;
+    animation: none !important;
+    cursor: grab;
+    touch-action: none;
+}
+body.antique-mode .fs-album-wrap:active {
+    cursor: grabbing;
+}
+.antique-disc {
+    width: 100%; height: 100%;
+    border-radius: 50%;
+    position: relative;
+    background: repeating-radial-gradient(circle at center, #111 0, #111 2px, #1a1a1a 3px, #111 4px);
+    box-shadow: inset 0 0 40px rgba(0,0,0,0.9);
+    display: flex; align-items: center; justify-content: center;
+    will-change: transform;
+    transform: rotate(0deg);
+}
+.antique-disc::after {
+    content: '';
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(from 45deg, transparent 0deg, rgba(255,255,255,0.08) 20deg, transparent 40deg, transparent 180deg, rgba(255,255,255,0.08) 200deg, transparent 220deg);
+    pointer-events: none;
+    z-index: 5;
+}
+.antique-label {
+    width: 38%; height: 38%;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 3px solid #000;
+    box-shadow: 0 0 15px rgba(0,0,0,0.8), inset 0 0 5px rgba(255,255,255,0.1);
+    z-index: 10;
+    background: #000;
+}
+.antique-label img {
+    width: 100%; height: 100%; object-fit: cover;
+    transition: opacity 0.3s ease;
+}
+.antique-spindle {
+    position: absolute;
+    width: 14px; height: 14px;
+    background: radial-gradient(circle at 30% 30%, #e0e0e0, #888);
+    border-radius: 50%;
+    z-index: 11;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.8), inset 1px 1px 2px rgba(255,255,255,0.8);
+}
+
 .fs-info-section { width: 100%; display: flex; flex-direction: column; gap: 10px; min-width: 0; animation: infoSlideUp 0.5s var(--ease) 0.1s both; }
 @keyframes infoSlideUp {
 from { transform: translateY(20px); opacity: 0; }
@@ -1145,7 +1203,6 @@ box-shadow: 0 0 30px rgba(255,255,255,0.1);
 </head>
 <body>
 <div id="surfaceGrain" aria-hidden="true"></div>
-
 <!-- APPEARANCE PANEL -->
 <div class="appearance-panel" id="appearancePanel" onclick="closeAppearancePanel(event)">
 <div class="appearance-sheet" onclick="event.stopPropagation()">
@@ -1580,6 +1637,14 @@ Sign Out
 <div id="youtube-player"></div>
 <script>
 'use strict';
+// ─── ANTIQUE PLAYER STATE ───
+let antiqueRotation = 0;
+let isDraggingDisc = false;
+let lastDragAngle = 0;
+let discVelocity = 0;
+let inertiaInterval = null;
+let autoRotateInterval = null;
+
 // ─── Splash Waveform Generator ───
 (function() {
 const wave = document.getElementById('splashWave');
@@ -1594,18 +1659,14 @@ bar.style.cssText = `--h:${h}px;--dur:${dur};--delay:${delay};height:${Math.roun
 wave.appendChild(bar);
 }
 })();
-// ─── Splash Termination (ROBUST FIX) ───
+// ─── Splash Termination ───
 (function() {
-    const splash = document.getElementById('splash');
-    setTimeout(() => {
-        splash.classList.add('fade-out');
-        // Force hide after animation time regardless of event firing
-        setTimeout(() => { 
-            splash.style.display = 'none'; 
-            splash.style.visibility = 'hidden';
-            splash.style.pointerEvents = 'none';
-        }, 800);
-    }, 2000);
+const splash = document.getElementById('splash');
+setTimeout(() => {
+splash.classList.add('fade-out');
+splash.addEventListener('animationend', () => { splash.style.display = 'none'; }, { once: true });
+setTimeout(() => { splash.style.display = 'none'; }, 700);
+}, 2000);
 })();
 // ─── Service Worker ───
 if ('serviceWorker' in navigator) {
@@ -1871,6 +1932,215 @@ t._t = setTimeout(() => t.classList.remove('show'), 2500);
 function showPlayerLoading(show) {
 show ? $('playerLoadingOverlay').classList.add('show') : $('playerLoadingOverlay').classList.remove('show');
 }
+
+// ─── ANTIQUE PLAYER LOGIC ───
+function renderAlbumArt() {
+    const wrap = $('fsAlbumWrap');
+    const isAntique = Storage.get('swar_player_style') === 'antique';
+    const t = tracks[currentTrackIndex];
+    const thumb = t ? getThumbnail(t.id) : '';
+    const fallback = t ? getThumbnailFallback(t.id) : '';
+    
+    if (isAntique) {
+        document.body.classList.add('antique-mode');
+        if (!wrap.querySelector('.antique-disc')) {
+            wrap.innerHTML = `
+                <div class="antique-disc" id="antiqueDisc" style="transform: rotate(${antiqueRotation}deg)">
+                    <div class="antique-label">
+                        <img src="${thumb}" draggable="false" onerror="this.src='${fallback}'">
+                    </div>
+                    <div class="antique-spindle"></div>
+                </div>
+            `;
+            setupDiscInteraction();
+            if (isPlaying) startAutoRotation();
+        } else {
+            const img = wrap.querySelector('.antique-label img');
+            if (img) {
+                img.style.opacity = '0';
+                setTimeout(() => {
+                    img.src = thumb;
+                    img.onerror = function() { this.src = fallback; };
+                    img.style.opacity = '1';
+                }, 150);
+            }
+        }
+    } else {
+        document.body.classList.remove('antique-mode');
+        stopAutoRotation();
+        if (!wrap.querySelector('.fs-album-art')) {
+            wrap.innerHTML = `<img class="fs-album-art" id="fsAlbumArt" src="${thumb}" alt="artwork" onerror="this.src='${fallback}'">`;
+            setupAlbumGestures();
+        } else {
+            const img = $('fsAlbumArt');
+            img.style.opacity = '0';
+            img.style.transform = 'scale(0.9) rotate(-2deg)';
+            setTimeout(() => {
+                img.src = thumb;
+                img.onerror = function() { this.src = fallback; };
+                img.style.transition = 'opacity 0.45s ease, transform 0.5s var(--ease-spring)';
+                img.style.opacity = '1';
+                img.style.transform = 'scale(1.04) rotate(0deg)';
+            }, 100);
+        }
+    }
+}
+
+function setupDiscInteraction() {
+    const disc = $('antiqueDisc');
+    if (!disc) return;
+
+    const getAngle = (x, y) => {
+        const rect = disc.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        return Math.atan2(y - cy, x - cx) * 180 / Math.PI;
+    };
+
+    const onStart = (e) => {
+        isDraggingDisc = true;
+        clearInterval(inertiaInterval);
+        stopAutoRotation();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        lastDragAngle = getAngle(clientX, clientY);
+        
+        if (navigator.vibrate) navigator.vibrate(5);
+        playSound('scratch');
+    };
+
+    const onMove = (e) => {
+        if (!isDraggingDisc) return;
+        e.preventDefault(); 
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        const angle = getAngle(clientX, clientY);
+        
+        let delta = angle - lastDragAngle;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        
+        antiqueRotation += delta;
+        lastDragAngle = angle;
+        
+        disc.style.transform = `rotate(${antiqueRotation}deg)`;
+        discVelocity = delta;
+        
+        if (player && player.getDuration) {
+            const duration = player.getDuration();
+            const seekDelta = (delta / 360) * 15; // 15 seconds per full 360 rotation
+            let newTime = player.getCurrentTime() + seekDelta;
+            if (newTime < 0) newTime = 0;
+            if (newTime > duration) newTime = duration;
+            
+            player.seekTo(newTime, true);
+            $('fsProgress').style.width = (newTime / duration * 100) + '%';
+            $('fsCurrentTime').textContent = formatDuration(newTime);
+        }
+        
+        const currentInterval = Math.floor(antiqueRotation / 45);
+        const lastInterval = Math.floor((antiqueRotation - delta) / 45);
+        if (currentInterval !== lastInterval) {
+            if (navigator.vibrate) navigator.vibrate(8);
+            playSound('tick');
+        }
+    };
+
+    const onEnd = () => {
+        isDraggingDisc = false;
+        startInertia();
+        if (isPlaying) startAutoRotation();
+    };
+
+    disc.addEventListener('mousedown', onStart);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+    
+    disc.addEventListener('touchstart', onStart, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+}
+
+function startInertia() {
+    clearInterval(inertiaInterval);
+    inertiaInterval = setInterval(() => {
+        if (Math.abs(discVelocity) < 0.1) {
+            clearInterval(inertiaInterval);
+            return;
+        }
+        antiqueRotation += discVelocity;
+        const disc = $('antiqueDisc');
+        if (disc) disc.style.transform = `rotate(${antiqueRotation}deg)`;
+        discVelocity *= 0.92;
+    }, 16);
+}
+
+function startAutoRotation() {
+    if (Storage.get('swar_player_style') !== 'antique') return;
+    stopAutoRotation();
+    autoRotateInterval = setInterval(() => {
+        if (isPlaying) {
+            antiqueRotation += 0.5;
+            const disc = $('antiqueDisc');
+            if (disc) disc.style.transform = `rotate(${antiqueRotation % 360}deg)`;
+        }
+    }, 16);
+}
+
+function stopAutoRotation() {
+    if (autoRotateInterval) {
+        clearInterval(autoRotateInterval);
+        autoRotateInterval = null;
+    }
+}
+
+function playSound(type) {
+    try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        const ctx = new AudioContext();
+        if (ctx.state === 'suspended') ctx.resume();
+        
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        const now = ctx.currentTime;
+        
+        if (type === 'tick') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1200, now);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+            osc.start(now);
+            osc.stop(now + 0.05);
+        } else if (type === 'scratch') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150 + Math.random() * 100, now);
+            gain.gain.setValueAtTime(0.03, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.start(now);
+            osc.stop(now + 0.08);
+        } else if (type === 'spin-start') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(100, now);
+            osc.frequency.exponentialRampToValueAtTime(300, now + 0.4);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.4);
+            osc.start(now);
+            osc.stop(now + 0.4);
+        } else if (type === 'spin-stop') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(300, now);
+            osc.frequency.exponentialRampToValueAtTime(80, now + 0.5);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.5);
+            osc.start(now);
+            osc.stop(now + 0.5);
+        }
+    } catch(e) {}
+}
+
 // ─── YouTube Player Logic ───
 function initYouTubePlayer() {
 if (typeof YT !== 'undefined' && YT.Player) createPlayer();
@@ -1908,6 +2178,10 @@ $('fsPlayIcon').innerHTML = pausePath;
 $('miniPlayer').classList.add('playing');
 startProgress(); updateMediaSessionState();
 StudioEngine.startVuMeter();
+if (Storage.get('swar_player_style') === 'antique') {
+    startAutoRotation();
+    playSound('spin-start');
+}
 } else {
 isPlaying = false;
 $('miniPlayIcon').innerHTML = playPath;
@@ -1915,6 +2189,10 @@ $('fsPlayIcon').innerHTML = playPath;
 $('miniPlayer').classList.remove('playing');
 clearInterval(progressInterval); updateMediaSessionState();
 StudioEngine.stopVuMeter();
+if (Storage.get('swar_player_style') === 'antique') {
+    stopAutoRotation();
+    playSound('spin-stop');
+}
 if (event.data === YT.PlayerState.ENDED) handleTrackEnd();
 }
 }
@@ -1958,16 +2236,9 @@ miniImg.style.transform = 'scale(1) rotate(0deg)';
 $('miniPlayerTitle').textContent = t.title;
 $('miniPlayerArtist').textContent = t.artist;
 if (currentView === 'home') $('greetingSub').textContent = `Now Playing: ${t.title} — ${t.artist}`;
-const fsArt = $('fsAlbumArt');
-fsArt.style.opacity = '0';
-fsArt.style.transform = 'scale(0.9) rotate(-2deg)';
-setTimeout(() => {
-fsArt.src = thumb;
-fsArt.onerror = function() { this.src = fallback; };
-fsArt.style.transition = 'opacity 0.45s ease, transform 0.5s var(--ease-spring)';
-fsArt.style.opacity = '1';
-fsArt.style.transform = 'scale(1.04) rotate(0deg)';
-}, 100);
+
+renderAlbumArt();
+
 $('fsTitle').textContent = t.title;
 $('fsArtist').textContent = t.artist;
 $('miniPlayer').classList.add('visible');
@@ -2044,12 +2315,15 @@ function setupAlbumGestures() {
 const albumWrap = $('fsAlbumWrap');
 let lastTap = 0, swipeStartX = 0, swipeStartY = 0, swipeMoved = false;
 albumWrap.addEventListener('touchstart', e => {
+if (Storage.get('swar_player_style') === 'antique') return;
 swipeStartX = e.touches[0].clientX; swipeStartY = e.touches[0].clientY; swipeMoved = false;
 }, { passive: true });
 albumWrap.addEventListener('touchmove', e => {
+if (Storage.get('swar_player_style') === 'antique') return;
 if (Math.abs(e.touches[0].clientX - swipeStartX) > 8 || Math.abs(e.touches[0].clientY - swipeStartY) > 8) swipeMoved = true;
 }, { passive: true });
 albumWrap.addEventListener('touchend', e => {
+if (Storage.get('swar_player_style') === 'antique') return;
 const dx = e.changedTouches[0].clientX - swipeStartX;
 const dy = e.changedTouches[0].clientY - swipeStartY;
 if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
@@ -2126,6 +2400,7 @@ document.body.style.overflow = 'hidden';
 document.documentElement.style.overflow = 'hidden';
 history.pushState({ swarFullscreen: true }, '');
 requestAnimationFrame(() => Marquee.refreshAll());
+renderAlbumArt();
 }
 function closeFullscreen() {
 const fs = $('fullscreenPlayer');
@@ -2370,6 +2645,8 @@ function renderSettingsView() {
 $('sectionTitle').textContent = 'Settings';
 const surfaceNames = { void: 'Void', carbon: 'Carbon', chalk: 'Chalk', matrix: 'Matrix', canvas: 'Raw Canvas' };
 const currentSurface = Storage.get('swar_surface') || 'void';
+const playerStyle = Storage.get('swar_player_style') || 'normal';
+
 $('contentArea').innerHTML = `
 <div class="profile-page">
 <div class="settings-section">
@@ -2381,6 +2658,19 @@ $('contentArea').innerHTML = `
 </div>
 <div class="settings-item-arrow"><svg viewBox="0 0 24 24"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></svg></div>
 </div>
+
+<div class="settings-item">
+<div class="settings-item-icon"><svg viewBox="0 0 24 24"><path d="M12 3v9.28c-.47-.17-.97-.28-1.5-.28C8.01 12 6 14.01 6 16.5S8.01 21 10.5 21c2.31 0 4.2-1.75 4.45-4H15V6h4V3h-7z"/></svg></div>
+<div style="flex:1">
+<div class="settings-item-label">Player Style</div>
+<div class="settings-item-sub">Choose interface aesthetic</div>
+</div>
+<div class="ap-segment-container" style="margin-left:auto;" onclick="event.stopPropagation()">
+<button class="ap-segment-btn ${playerStyle === 'normal' ? 'active' : ''}" onclick="setPlayerStyle('normal')">Normal</button>
+<button class="ap-segment-btn ${playerStyle === 'antique' ? 'active' : ''}" onclick="setPlayerStyle('antique')">Antique</button>
+</div>
+</div>
+
 <div class="settings-item" onclick="openAboutPage()">
 <div class="settings-item-icon"><svg viewBox="0 0 24 24"><path d="M11 17h2v-6h-2v6zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zM11 9h2V7h-2v2z"/></svg></div>
 <div style="flex:1">
@@ -2400,6 +2690,14 @@ $('contentArea').innerHTML = `
 </div>
 </div>`;
 }
+
+function setPlayerStyle(style) {
+    Storage.set('swar_player_style', style);
+    renderSettingsView();
+    if (isFullscreenOpen) renderAlbumArt();
+    showToast(`Player Style: ${style.charAt(0).toUpperCase() + style.slice(1)}`);
+}
+
 function openAboutPage() {
 openInAppWebview('https://kishorbankapur2-glitch.github.io/social-id/', 'About — Swar');
 }
